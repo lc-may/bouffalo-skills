@@ -147,6 +147,62 @@ After flashing:
 - Success: Report "烧录成功" with firmware info
 - Failure: Show error message and suggest troubleshooting
 
+### Step 8: Offer UART Log Monitor (After Successful Flash)
+
+After a successful flash, ask the user:
+
+**中文提示：**
+> "固件烧录成功 ✅
+> 是否启动 UART Log 监控，实时分析芯片运行日志？(yes/no)"
+
+**English prompt:**
+> "Firmware flashed successfully ✅
+> Would you like to start UART log monitoring to analyze chip runtime logs? (yes/no)"
+
+If user says **yes**:
+
+1. Ask UART parameters:
+   - "UART 串口是否与烧录相同？(COM6)" / "Same port as flash? (COM6)" → yes/no
+   - "波特率是否相同？(2000000)" / "Same baudrate? (2000000)" → yes/no
+   - If no: ask for new port/baudrate
+
+2. Generate a unique **stop signal file path**:
+   ```
+   /tmp/uart-monitor-stop-<timestamp>.flag
+   ```
+   Save this path for later use.
+
+3. Notify user:
+   - 中文: "✅ UART 监控启动中。Log 分析 Sub-agent 将自主管理 session，实时分析芯片输出。输入 **stop** 停止监控。"
+   - English: "✅ UART monitor starting. Sub-agent will manage its own session. Type **stop** to end monitoring."
+
+4. Launch Sub-agent via Task tool (do NOT await — return immediately):
+   ```
+   Task(
+     description="uart-log-analyzer",
+     prompt=<uart-log-analyzer skill prompt>,
+     context={
+       "port": <confirmed_port>,
+       "baudrate": <confirmed_baudrate>,
+       "project_root": <absolute_path_to_project>,
+       "stop_signal_file": <stop_signal_file_path>,
+       "language": <"zh" or "en" detected from conversation>
+     }
+   )
+   ```
+   **⚠️ IMPORTANT:** Do NOT pass session_id to sub-agent. Sub-agent MUST create its own MCP session.
+
+5. **Immediately return to waiting state** — do NOT loop or poll here.
+   Main agent now accepts user input normally.
+
+6. When user types **stop** / **停止**:
+   ```
+   # Create stop signal file to notify sub-agent
+   Write to <stop_signal_file_path> with content: "stop"
+   ```
+   Notify user: "🛑 停止信号已发送，等待 Sub-agent 优雅退出..."
+   Wait for sub-agent completion, then report final statistics.
+
 ## Context-Aware Suggestions
 
 When suggesting projects, check:
